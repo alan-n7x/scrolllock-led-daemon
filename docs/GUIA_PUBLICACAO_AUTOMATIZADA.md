@@ -51,9 +51,9 @@ commit em main
                         `--> guarda artefatos no GitHub
 
 O workflow `release.yml` compila a mesma versão upstream em uma matriz de
-séries Ubuntu. Cada série recebe uma revisão Debian distinta (`~noble1` e
-`~resolute1`), para que os uploads coexistam no mesmo PPA sem colisão de
-versão. As séries precisam estar habilitadas no Launchpad antes do primeiro
+séries Ubuntu. Cada série recebe uma revisão Debian distinta
+(`1ubuntu1~noble1` e `1ubuntu1~resolute1`), maior que a revisão base para
+que os uploads coexistam no mesmo PPA sem colisão. As séries precisam estar habilitadas no Launchpad antes do primeiro
 upload; o workflow não consegue habilitar uma série na configuração do PPA.
 ```
 
