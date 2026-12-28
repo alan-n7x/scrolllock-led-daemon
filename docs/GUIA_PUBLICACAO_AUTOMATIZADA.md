@@ -39,7 +39,7 @@ commit em main
              +--> calcula MAJOR.MINOR.PATCH
              +--> atualiza versões e changelogs
              +--> cria commit e tag vX.Y.Z
-             `--> despacha release.yml na tag
+             `--> despacha publish-release.yml na tag
                         |
                         +--> verifica versões
                         +--> cria orig.tar.gz
@@ -49,6 +49,12 @@ commit em main
                         +--> atesta .changes com Sigstore
                         +--> envia com dput ao PPA
                         `--> guarda artefatos no GitHub
+
+O workflow `release.yml` compila a mesma versão upstream em uma matriz de
+séries Ubuntu. Cada série recebe uma revisão Debian distinta (`~noble1` e
+`~resolute1`), para que os uploads coexistam no mesmo PPA sem colisão de
+versão. As séries precisam estar habilitadas no Launchpad antes do primeiro
+upload; o workflow não consegue habilitar uma série na configuração do PPA.
 ```
 
 Separar o processo em três workflows evita que testes, versionamento e publicação fiquem misturados. Também torna mais fácil localizar uma falha: código, cálculo da versão ou distribuição.
@@ -99,7 +105,8 @@ Exemplos:
 | `feat!: altera formato da configuração` | MAJOR: 1.4.4 → 2.0.0 |
 | `docs: melhora instalação` | Conforme as regras do projeto |
 
-No estudo de caso, `.releaserc` configura analisador de commits, notas de release, changelog, um comando de preparação e um commit automático.
+`release.config.cjs` configura o analisador de commits, notas de release,
+changelog, sincronização dos metadados e commit automático.
 
 O script `scripts/prepare_release.py` sincroniza:
 
@@ -119,10 +126,11 @@ O commit automático usa `[skip ci]`. Assim, o commit de release não inicia out
 
 Tags criadas por uma workflow usando o `GITHUB_TOKEN` não disparam automaticamente outra workflow baseada apenas no evento `push`. Essa proteção evita recursão acidental.
 
-Por isso, `version.yml` possui permissão `actions: write` e executa:
+Por isso, `version.yml` possui permissão `actions: write`; a publicação é
+despachada explicitamente pelo fluxo coordenador `publish-release.yml`:
 
 ```bash
-gh workflow run release.yml --ref "v${NEW_VERSION}"
+gh workflow run publish-release.yml --ref "v${NEW_VERSION}" -f tag="v${NEW_VERSION}"
 ```
 
 O `release.yml` aceita `workflow_dispatch`, recebe a tag como referência e faz checkout do commit correto.
