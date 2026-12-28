@@ -1,3 +1,12 @@
+## [1.5.4](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.3...v1.5.4) (2026-12-28)
+
+
+### Bug Fixes
+
+* **release:** make PPA Debian versions monotonic ([1907943](https://github.com/alan-n7x/scrolllock-led-daemon/commit/19079433563b491ed6a8166a692264b1be6fd474)), closes [#3](https://github.com/alan-n7x/scrolllock-led-daemon/issues/3)
+* **release:** make PPA Debian versions monotonic ([418879b](https://github.com/alan-n7x/scrolllock-led-daemon/commit/418879b1cb6a541a7882e825a5d6d5a390801eeb))
+* **release:** make PPA Debian versions monotonic ([81e9995](https://github.com/alan-n7x/scrolllock-led-daemon/commit/81e999583e28e21f5ea01c3afb7caf5f87be06d7))
+
 ## [1.5.3](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.2...v1.5.3) (2026-12-28)
 
 
