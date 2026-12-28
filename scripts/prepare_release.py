@@ -44,7 +44,7 @@ def main() -> None:
     previous = changelog.read_text()
     timestamp = format_datetime(datetime.now().astimezone())
     entry = (
-        f"scrolllock-led-daemon ({version}-1) noble; urgency=medium\n\n"
+        f"scrolllock-led-daemon ({version}-1) UNRELEASED; urgency=medium\n\n"
         f"  * Automated release {version}.\n\n"
         f" -- Alan Santos <alan.profissional.dev@gmail.com>  {timestamp}\n\n"
     )
