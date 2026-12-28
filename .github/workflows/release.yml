@@ -6,6 +6,10 @@ on:
 jobs:
   build-and-verifiy:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        series: [noble, resolute]
     permissions:
       contents: read
       id-token: write  # Essencial para OIDC com Sigstore
@@ -77,18 +81,24 @@ jobs:
             exit 1
           fi
 
-          DEB_DISTRIBUTION=$(dpkg-parsechangelog -l debian/changelog -S Distribution)
           DEB_MAINTAINER=$(dpkg-parsechangelog -l debian/changelog -S Maintainer)
-
-          if [ "$DEB_DISTRIBUTION" = "UNRELEASED" ]; then
-            echo "::error::debian/changelog ainda está marcado como UNRELEASED."
-            exit 1
-          fi
 
           if [ "$DEB_MAINTAINER" != "Alan Santos <alan.profissional.dev@gmail.com>" ]; then
             echo "::error::Maintainer inesperado no debian/changelog: $DEB_MAINTAINER"
             exit 1
           fi
+
+      - name: Set Debian target series and unique PPA revision
+        env:
+          SERIES: ${{ matrix.series }}
+        run: |
+          set -euo pipefail
+          VERSION=$(dpkg-parsechangelog -l debian/changelog -S Version | sed 's/-[^-]*$//')
+          dch --newversion "${VERSION}-1~${SERIES}1" \
+              --distribution "$SERIES" \
+              "Build for Ubuntu ${SERIES}"
+          dpkg-parsechangelog -l debian/changelog -S Distribution
+          dpkg-parsechangelog -l debian/changelog -S Version
 
       - name: Create immutable upstream tarball and separate SBOM
         id: tarball
@@ -232,7 +242,7 @@ jobs:
         if: always() && steps.build.outputs.changes_file != ''
         uses: actions/upload-artifact@v7
         with:
-          name: launchpad-source-${{ steps.version.outputs.version }}
+          name: launchpad-source-${{ steps.version.outputs.version }}-${{ matrix.series }}
           path: release-artifacts/
           if-no-files-found: error
 
