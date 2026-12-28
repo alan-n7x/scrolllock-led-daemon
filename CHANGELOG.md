@@ -1,3 +1,14 @@
+## [1.5.3](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.2...v1.5.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **release:** publish PPA packages for Ubuntu Resolute ([54498ea](https://github.com/alan-n7x/scrolllock-led-daemon/commit/54498eafae409d2725bfce588563380f4ccbcac7)), closes [#2](https://github.com/alan-n7x/scrolllock-led-daemon/issues/2)
+* **release:** publish Ubuntu Resolute packages ([d4bf05b](https://github.com/alan-n7x/scrolllock-led-daemon/commit/d4bf05b8378852b723e9376f3e03296a54ae76ec))
+* **release:** publish Ubuntu Resolute packages ([2fc5c28](https://github.com/alan-n7x/scrolllock-led-daemon/commit/2fc5c28528e8f224c1ee412d662ad1336fc4b521))
+* **release:** publish Ubuntu Resolute packages ([5994aad](https://github.com/alan-n7x/scrolllock-led-daemon/commit/5994aadcb669ff28509f07c2f550ecea44a2e7d8))
+* **release:** publish Ubuntu Resolute packages ([8aed209](https://github.com/alan-n7x/scrolllock-led-daemon/commit/8aed2097cb48953e07cf8d8626bdb5491726086e))
+
 ## [1.5.2](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.1...v1.5.2) (2026-07-05)
 
 ## [1.5.1](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.0...v1.5.1) (2026-07-05)
