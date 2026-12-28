@@ -94,7 +94,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION=$(dpkg-parsechangelog -l debian/changelog -S Version | sed 's/-[^-]*$//')
-          dch --newversion "${VERSION}-1~${SERIES}1" \
+          dch --newversion "${VERSION}-1ubuntu1~${SERIES}1" \
               --distribution "$SERIES" \
               "Build for Ubuntu ${SERIES}"
           dpkg-parsechangelog -l debian/changelog -S Distribution
