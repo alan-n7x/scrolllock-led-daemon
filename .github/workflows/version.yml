@@ -26,6 +26,8 @@ jobs:
         run: |
           npm install -g \
             semantic-release@22 \
+            @semantic-release/commit-analyzer \
+            @semantic-release/release-notes-generator \
             @semantic-release/changelog \
             @semantic-release/exec \
             @semantic-release/git \
@@ -38,15 +40,9 @@ jobs:
 
       - name: Bump version and generate changelog
         id: semantic_release
-        run: |
-          # Executa semantic release (baseado em conventional commits)
-          npx semantic-release --no-ci
-
-      - name: Push changes (inclui nova tag e CHANGELOG)
-        if: steps.semantic_release.outputs.new_version != ''
-        run: |
-          git push origin main --tags
-          git push origin HEAD:refs/release/${{ steps.semantic_release.outputs.new_version }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx semantic-release --no-ci
 
       - name: Publish release artifacts
         if: steps.semantic_release.outputs.new_version != ''
