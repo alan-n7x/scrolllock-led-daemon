@@ -1,3 +1,11 @@
+## [1.5.9](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.8...v1.5.9) (2026-12-29)
+
+
+### Bug Fixes
+
+* install all runtime dependencies automatically ([343d17a](https://github.com/alan-n7x/scrolllock-led-daemon/commit/343d17adddb843543a108062f34e0002e3582c69))
+* keep systemd watchdog alive without keyboard events ([f44d67c](https://github.com/alan-n7x/scrolllock-led-daemon/commit/f44d67c798e6ff343e20830bdbc9a4d1985527b8))
+
 ## [1.5.8](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.7...v1.5.8) (2026-12-29)
 
 
