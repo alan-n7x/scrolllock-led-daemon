@@ -32,3 +32,64 @@ jobs:
 
       - name: Test
         run: PYTHONPATH=src make test
+
+  package:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Debian packaging tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            bash-completion \
+            build-essential \
+            debhelper \
+            dh-python \
+            dh-sequence-bash-completion \
+            python3-all \
+            python3-setuptools
+
+      - name: Build binary package
+        run: dpkg-buildpackage -b -uc -us
+
+      - name: Verify package layout
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t debs < <(
+            find .. -maxdepth 1 -type f -name 'scrolllock-led-daemon_*_all.deb' -print
+          )
+          if [ "${#debs[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one binary package, found ${#debs[@]}."
+            exit 1
+          fi
+          deb="${debs[0]}"
+          archive_files=$(dpkg-deb --fsys-tarfile "$deb" | tar -tf -)
+
+          mapfile -t service_files < <(
+            grep -E '^\./(lib|usr/lib)/systemd/system/scrolllock-led-daemon\.service$' <<< "$archive_files" || true
+          )
+          expected='./usr/lib/systemd/system/scrolllock-led-daemon.service'
+          if [ "${#service_files[@]}" -ne 1 ] || [ "${service_files[0]}" != "$expected" ]; then
+            printf 'Unexpected systemd unit paths in package:\n%s\n' "${service_files[@]}"
+            echo "::error::The .deb must contain exactly one unit at $expected."
+            exit 1
+          fi
+
+          service_contents=$(
+            dpkg-deb --fsys-tarfile "$deb" |
+              tar -xOf - "$expected"
+          )
+          if ! grep -Fxq 'ExecStart=/usr/bin/scrolllock-led-daemon' <<< "$service_contents"; then
+            echo "::error::The systemd unit ExecStart does not match the packaged executable."
+            exit 1
+          fi
+          if ! grep -Fxq './usr/bin/scrolllock-led-daemon' <<< "$archive_files"; then
+            echo "::error::The package does not contain the expected executable."
+            exit 1
+          fi
+
+          echo "Verified one systemd unit and its executable path in $deb."

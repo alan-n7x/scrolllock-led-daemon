@@ -4,13 +4,10 @@ After=network.target
 
 [Service]
 Type=notify
-ExecStart=/usr/local/bin/scrolllock-led-daemon
-# HEARTBEAT CONFIG - CRÍTICO PARA DETECÇÃO DE TRAVAMENTO
+ExecStart=/usr/bin/scrolllock-led-daemon
 WatchdogSec=30
-# Reinicia automaticamente em caso de falha ou travamento
 Restart=on-failure
 RestartSec=5
-# Limita recursos para segurança
 PrivateTmp=yes
 ProtectSystem=strict
 NoNewPrivileges=yes
