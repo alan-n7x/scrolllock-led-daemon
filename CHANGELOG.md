@@ -1,3 +1,10 @@
+## [1.5.7](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.6...v1.5.7) (2026-12-29)
+
+
+### Bug Fixes
+
+* **package:** avoid duplicate systemd unit installation ([da2f54e](https://github.com/alan-n7x/scrolllock-led-daemon/commit/da2f54e3e465f19fe9b192aab557c193a34d9e97))
+
 ## [1.5.6](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.5...v1.5.6) (2026-12-29)
 
 
