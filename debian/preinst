@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+case "$1" in
+    install|upgrade)
+        install -d -m 0755 /usr/lib/systemd/system
+        ;;
+esac
+
+#DEBHELPER#
