@@ -105,7 +105,7 @@ Exemplos:
 | `feat!: altera formato da configuração` | MAJOR: 1.4.4 → 2.0.0 |
 | `docs: melhora instalação` | Conforme as regras do projeto |
 
-`release.config.cjs` configura o analisador de commits, notas de release,
+`.releaserc` configura o analisador de commits, notas de release,
 changelog, sincronização dos metadados e commit automático.
 
 O script `scripts/prepare_release.py` sincroniza:
