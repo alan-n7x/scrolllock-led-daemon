@@ -72,7 +72,7 @@ jobs:
           mapfile -t service_files < <(
             grep -E '^\./(lib|usr/lib)/systemd/system/scrolllock-led-daemon\.service$' <<< "$archive_files" || true
           )
-          expected='./lib/systemd/system/scrolllock-led-daemon.service'
+          expected='./usr/lib/systemd/system/scrolllock-led-daemon.service'
           if [ "${#service_files[@]}" -ne 1 ] || [ "${service_files[0]}" != "$expected" ]; then
             printf 'Unexpected systemd unit paths in package:\n%s\n' "${service_files[@]}"
             echo "::error::The .deb must contain exactly one unit at $expected."
