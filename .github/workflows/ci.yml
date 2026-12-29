@@ -67,11 +67,10 @@ jobs:
             exit 1
           fi
           deb="${debs[0]}"
+          archive_files=$(dpkg-deb --fsys-tarfile "$deb" | tar -tf -)
 
           mapfile -t service_files < <(
-            dpkg-deb --fsys-tarfile "$deb" |
-              tar -tf - |
-              grep -E '^\./(lib|usr/lib)/systemd/system/scrolllock-led-daemon\.service$' || true
+            grep -E '^\./(lib|usr/lib)/systemd/system/scrolllock-led-daemon\.service$' <<< "$archive_files" || true
           )
           expected='./usr/lib/systemd/system/scrolllock-led-daemon.service'
           if [ "${#service_files[@]}" -ne 1 ] || [ "${service_files[0]}" != "$expected" ]; then
@@ -88,8 +87,9 @@ jobs:
             echo "::error::The systemd unit ExecStart does not match the packaged executable."
             exit 1
           fi
+          if ! grep -Fxq './usr/bin/scrolllock-led-daemon' <<< "$archive_files"; then
+            echo "::error::The package does not contain the expected executable."
+            exit 1
+          fi
 
-          dpkg-deb --fsys-tarfile "$deb" |
-            tar -tf - |
-            grep -Fxq './usr/bin/scrolllock-led-daemon'
           echo "Verified one systemd unit and its executable path in $deb."
