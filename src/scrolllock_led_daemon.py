@@ -6,6 +6,7 @@ import importlib.util
 import json
 import logging
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -32,7 +33,7 @@ def setup_logging():
 
     # JSON formatter with timestamp and standard fields
     formatter = jsonlogger.JsonFormatter(
-        '%(timestamp)s %(level)s %(name)s %(message)s',
+        '%(timestamp)s %(levelname)s %(name)s %(message)s',
         timestamp=True
     )
     handler.setFormatter(formatter)
@@ -106,34 +107,135 @@ def _resolve_key(key_name: str) -> int:
     return code
 
 
+EVENT_POLL_TIMEOUT = 1.0
+
+
+def _keyboard_fd(keyboard: InputDevice) -> int | None:
+    """Return the file descriptor used to poll keyboard events.
+
+    Falls back to ``None`` for keyboard-like objects that do not expose an
+    integer file descriptor.
+    """
+    fd = getattr(keyboard, "fd", None)
+    if isinstance(fd, int):
+        return fd
+
+    fileno = getattr(keyboard, "fileno", None)
+    if callable(fileno):
+        try:
+            fd = fileno()
+        except (OSError, TypeError, ValueError):
+            return None
+        if isinstance(fd, int):
+            return fd
+
+    return None
+
+
+def _handle_key_event(
+    event: object,
+    keyboard: InputDevice,
+    led: Path,
+    key_code: int,
+) -> None:
+    """Process a single evdev event and toggle the LED on key press."""
+    if event.type != ecodes.EV_KEY:
+        return
+
+    if event.code == key_code and event.value == 1:
+        enabled = not read_led(led)
+        write_led(led, enabled)
+
+        # Structured log for business event (LED state change)
+        logger.info("LED state changed", extra={
+            "event": "led_state_changed",
+            "device_path": keyboard.path,
+            "device_name": keyboard.name,
+            "led_type": "scrolllock",
+            "new_state": "on" if enabled else "off",
+            "timestamp": time.time()
+        })
+
+
 def run_daemon_loop(keyboard: InputDevice, led: Path, key_code: int) -> None:
     """Run the main event loop, processing key presses.
+
+    Waits for keyboard events with a timeout so shutdown requests are handled
+    promptly without busy-waiting. The systemd watchdog heartbeat runs in its
+    own thread and therefore continues even when no keyboard events arrive.
 
     Args:
         keyboard: The keyboard InputDevice to listen on.
         led: Path to the LED brightness file.
         key_code: The evdev key code to listen for.
     """
-    for event in keyboard.read_loop():
-        if _shutdown.is_set():
-            break
+    fd = _keyboard_fd(keyboard)
 
-        if event.type != ecodes.EV_KEY:
+    # Compatibility path for keyboard-like objects without a pollable fd.
+    if fd is None:
+        for event in keyboard.read_loop():
+            if _shutdown.is_set():
+                break
+            _handle_key_event(event, keyboard, led, key_code)
+        return
+
+    while not _shutdown.is_set():
+        try:
+            readable, _, _ = select.select(
+                [fd], [], [], EVENT_POLL_TIMEOUT
+            )
+        except InterruptedError:
             continue
 
-        if event.code == key_code and event.value == 1:
-            enabled = not read_led(led)
-            write_led(led, enabled)
+        if not readable:
+            continue
 
-            # Structured log for business event (LED state change)
-            logger.info("LED state changed", extra={
-                "event": "led_state_changed",
-                "device_path": keyboard.path,
-                "device_name": keyboard.name,
-                "led_type": "scrolllock",
-                "new_state": "on" if enabled else "off",
-                "timestamp": time.time()
+        try:
+            events = keyboard.read()
+            for event in events:
+                if _shutdown.is_set():
+                    return
+                _handle_key_event(event, keyboard, led, key_code)
+        except BlockingIOError:
+            # No event is available anymore despite the readiness notification.
+            continue
+
+
+def _watchdog_interval_seconds(watchdog_usec: int) -> float:
+    """Calculate the heartbeat interval (one third of the watchdog timeout)."""
+    return max(0.01, (watchdog_usec / 1_000_000) / 3)
+
+
+class _WatchdogHeartbeat(threading.Thread):
+    """Background thread that periodically notifies systemd's watchdog."""
+
+    def __init__(self, notifier: object, interval_seconds: float) -> None:
+        super().__init__(name="watchdog-heartbeat", daemon=True)
+        self._notifier = notifier
+        self._interval_seconds = interval_seconds
+        self._stop_event = threading.Event()
+
+    def stop(self) -> None:
+        """Request the heartbeat thread to stop."""
+        self._stop_event.set()
+
+    def _notify(self) -> None:
+        try:
+            self._notifier.notify("WATCHDOG=1")
+            logger.debug("Watchdog notified", extra={
+                "event": "watchdog_notify"
             })
+        except Exception as e:
+            logger.warning("Failed to notify watchdog", extra={
+                "event": "watchdog_error",
+                "error": str(e)
+            })
+
+    def run(self) -> None:
+        while not self._stop_event.is_set():
+            self._notify()
+            if self._stop_event.wait(self._interval_seconds):
+                break
 
 
 def find_keyboard(device_path: str | None = None) -> InputDevice:
@@ -646,7 +748,6 @@ def main() -> None:
 
     # Initialize systemd watchdog notification
     notifier = sdnotify.SystemdNotifier()
-    last_notify = time.time()
 
     _notify_systemd("READY=1")
     logger.info("Daemon started", extra={
@@ -669,41 +770,38 @@ def main() -> None:
     except (ValueError, TypeError):
         pass
 
-    while not _shutdown.is_set():
-        try:
-            keyboard = find_keyboard(device)
-            run_daemon_loop(keyboard, led, key_code)
-        except (OSError, RuntimeError) as e:
-            if _shutdown.is_set():
-                break
-            logger.error("Connection lost, reconnecting...", extra={
-                "event": "connection_lost",
-                "error": str(e),
-                "retry_in_seconds": 2
-            })
-            time.sleep(2)
+    heartbeat = None
+    if watchdog_enabled:
+        heartbeat = _WatchdogHeartbeat(
+            notifier,
+            _watchdog_interval_seconds(watchdog_usec),
+        )
+        heartbeat.start()
 
-        # Systemd watchdog heartbeat (notify every 1/3 of watchdog interval)
-        if watchdog_enabled and watchdog_usec > 0:
-            now = time.time()
-            if now - last_notify > (watchdog_usec / 1000000) / 3:
-                try:
-                    notifier.notify("WATCHDOG=1")
-                    last_notify = now
-                    logger.debug("Watchdog notified", extra={
-                        "event": "watchdog_notify"
-                    })
-                except Exception as e:
-                    logger.warning("Failed to notify watchdog", extra={
-                        "event": "watchdog_error",
-                        "error": str(e)
-                    })
+    try:
+        while not _shutdown.is_set():
+            try:
+                keyboard = find_keyboard(device)
+                run_daemon_loop(keyboard, led, key_code)
+            except (OSError, RuntimeError) as e:
+                if _shutdown.is_set():
+                    break
+                logger.error("Connection lost, reconnecting...", extra={
+                    "event": "connection_lost",
+                    "error": str(e),
+                    "retry_in_seconds": 2
+                })
+                time.sleep(2)
+    finally:
+        if heartbeat is not None:
+            heartbeat.stop()
+            heartbeat.join(timeout=1.0)
 
-    _notify_systemd("STOPPING=1")
-    logger.info("Daemon stopped", extra={
-        "event": "daemon_stopped",
-        "exit_reason": "normal_shutdown" if _shutdown.is_set() else "error"
-    })
+        _notify_systemd("STOPPING=1")
+        logger.info("Daemon stopped", extra={
+            "event": "daemon_stopped",
+            "exit_reason": "normal_shutdown" if _shutdown.is_set() else "error"
+        })
 
 
 if __name__ == "__main__":

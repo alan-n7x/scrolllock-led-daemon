@@ -1,4 +1,7 @@
+import json
+import os
 import sys
+import time
 import types
 from unittest.mock import MagicMock, mock_open, patch
 
@@ -54,14 +57,18 @@ def _reset_shutdown():
 
 from scrolllock_led_daemon import (
     CONFIG_PATHS,
+    EVENT_POLL_TIMEOUT,
     VERSION,
+    _WatchdogHeartbeat,
     _check,
     _resolve_key,
+    _watchdog_interval_seconds,
     find_keyboard,
     find_led_by_name,
     find_scrolllock_led,
     list_input_devices,
     load_config,
+    logger,
     main,
     parse_args,
     read_led,
@@ -372,6 +379,105 @@ class TestRunDaemonLoop:
         led.read_text.assert_called_once()
         led.write_text.assert_called_once_with("0")
 
+    @patch("scrolllock_led_daemon.select.select")
+    def test_polls_keyboard_with_timeout(self, mock_select):
+        from scrolllock_led_daemon import _shutdown
+
+        keyboard = MagicMock()
+        keyboard.fd = 42
+        keyboard.path = "/dev/input/event3"
+        keyboard.name = "My Keyboard"
+        keyboard.read.return_value = [
+            _Event(_Ecodes.EV_KEY, _Ecodes.KEY_SCROLLLOCK, 1),
+        ]
+
+        calls = 0
+
+        def fake_select(readers, writers, errors, timeout):
+            nonlocal calls
+            assert timeout == EVENT_POLL_TIMEOUT
+            calls += 1
+            if calls == 1:
+                return ([42], [], [])
+            _shutdown.set()
+            return ([], [], [])
+
+        mock_select.side_effect = fake_select
+
+        led = MagicMock(spec=Path)
+        led.read_text.return_value = "0\n"
+
+        run_daemon_loop(keyboard, led, _Ecodes.KEY_SCROLLLOCK)
+
+        led.write_text.assert_called_once_with("1")
+        keyboard.read.assert_called_once()
+        keyboard.read_loop.assert_not_called()
+        assert mock_select.call_count == 2
+
+    @patch("scrolllock_led_daemon.select.select")
+    def test_idle_timeout_checks_shutdown(self, mock_select):
+        from scrolllock_led_daemon import _shutdown
+
+        keyboard = MagicMock()
+        keyboard.fd = 42
+
+        def fake_select(readers, writers, errors, timeout):
+            _shutdown.set()
+            return ([], [], [])
+
+        mock_select.side_effect = fake_select
+
+        led = MagicMock(spec=Path)
+        run_daemon_loop(keyboard, led, _Ecodes.KEY_SCROLLLOCK)
+
+        keyboard.read.assert_not_called()
+        led.write_text.assert_not_called()
+
+
+class TestWatchdogHeartbeat:
+    def test_interval_is_third_of_watchdog_timeout(self):
+        assert _watchdog_interval_seconds(30_000_000) == 10.0
+
+    def test_notifies_periodically_and_stops(self):
+        notifier = MagicMock()
+        heartbeat = _WatchdogHeartbeat(notifier, 0.01)
+
+        heartbeat.start()
+        deadline = time.time() + 1.0
+        while notifier.notify.call_count < 2 and time.time() < deadline:
+            time.sleep(0.005)
+
+        heartbeat.stop()
+        heartbeat.join(timeout=1.0)
+
+        assert not heartbeat.is_alive()
+        assert notifier.notify.call_count >= 2
+        notifier.notify.assert_called_with("WATCHDOG=1")
+
+
+class TestLogging:
+    def test_json_logger_uses_levelname(self):
+        json_handlers = [
+            handler
+            for handler in logger.handlers
+            if hasattr(handler.formatter, "format")
+            and "levelname" in getattr(handler.formatter, "_fmt", "")
+        ]
+        assert json_handlers
+
+        record = logger.makeRecord(
+            logger.name,
+            20,
+            __file__,
+            1,
+            "test message",
+            (),
+            None,
+        )
+        payload = json.loads(json_handlers[0].formatter.format(record))
+        assert payload["levelname"] == "INFO"
+        assert payload.get("level") is None
+
 
 class TestListInputDevices:
     @patch("scrolllock_led_daemon.list_devices")
@@ -563,3 +669,58 @@ class TestMain:
         mock_read.return_value = False
         main()
         mock_write.assert_called_once_with(mock_find_led.return_value, True)
+
+    @patch("scrolllock_led_daemon.parse_args")
+    @patch("scrolllock_led_daemon.load_config", return_value={})
+    @patch("scrolllock_led_daemon._resolve_key", return_value=_Ecodes.KEY_SCROLLLOCK)
+    @patch("scrolllock_led_daemon.find_scrolllock_led")
+    @patch("scrolllock_led_daemon._setup_signal_handlers")
+    @patch("scrolllock_led_daemon._notify_systemd")
+    @patch("scrolllock_led_daemon.sdnotify.SystemdNotifier")
+    @patch("scrolllock_led_daemon.find_keyboard")
+    @patch("scrolllock_led_daemon.run_daemon_loop")
+    def test_daemon_sends_watchdog_heartbeat_while_idle(
+        self,
+        mock_loop,
+        mock_find_keyboard,
+        mock_notifier_cls,
+        mock_notify_systemd,
+        mock_setup_signals,
+        mock_find_led,
+        mock_resolve,
+        mock_config,
+        mock_parse,
+    ):
+        from scrolllock_led_daemon import _shutdown
+
+        mock_parse.return_value = MagicMock(
+            list=False,
+            doctor=False,
+            device=None,
+            led=None,
+            key="KEY_SCROLLLOCK",
+            set=None,
+            toggle=False,
+            config=None,
+            verbose=False,
+        )
+        mock_find_led.return_value = MagicMock(spec=Path)
+        notifier = MagicMock()
+        mock_notifier_cls.return_value = notifier
+        mock_find_keyboard.return_value = MagicMock()
+
+        def idle_loop(keyboard, led, key_code):
+            deadline = time.time() + 1.0
+            while not notifier.notify.called and time.time() < deadline:
+                time.sleep(0.005)
+            assert notifier.notify.called
+            _shutdown.set()
+
+        mock_loop.side_effect = idle_loop
+
+        with patch.dict(os.environ, {"WATCHDOG_USEC": "30000000"}):
+            main()
+
+        notifier.notify.assert_any_call("WATCHDOG=1")
+        mock_notify_systemd.assert_any_call("READY=1")
+        mock_notify_systemd.assert_any_call("STOPPING=1")
