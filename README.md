@@ -13,6 +13,14 @@ It is published on:
 
 Future work will focus on maintenance, bug fixes, and compatibility updates.
 
+## Purpose
+
+This project was created to solve a practical keyboard LED problem on Ubuntu:
+the Scroll Lock LED was not reliably synchronized with key presses. Instead of
+relying on desktop-specific workarounds, the daemon listens directly to Linux
+input events through evdev and keeps the LED synchronized with the key, with
+low CPU usage and systemd supervision.
+
 ## Features
 
 - Auto-detects keyboard and Scroll Lock LED
