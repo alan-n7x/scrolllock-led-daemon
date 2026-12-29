@@ -32,6 +32,8 @@ Future work will focus on maintenance, bug fixes, and compatibility updates.
 - Linux
 - Python 3.10+
 - python3-evdev
+- python3-sdnotify
+- python3-pythonjsonlogger
 
 ## Installation
 
@@ -123,7 +125,7 @@ Example log entries:
 ```json
 {
   "timestamp": "2023-07-05T12:34:56.789Z",
-  "level": "INFO",
+  "levelname": "INFO",
   "name": "root",
   "message": "LED state changed",
   "event": "led_state_changed",

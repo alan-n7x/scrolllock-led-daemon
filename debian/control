@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: scrolllock-led-daemon
 Architecture: all
-Depends: ${python3:Depends}, ${misc:Depends}, python3-evdev
+Depends: ${python3:Depends}, ${misc:Depends}, python3-evdev, python3-sdnotify, python3-pythonjsonlogger
 Description: Daemon that synchronizes the Scroll Lock key with the keyboard LED on Linux.
  Scroll Lock LED Daemon listens for a key press and toggles the corresponding
  keyboard LED. It runs as a background service managed by systemd, auto-detects

@@ -4,7 +4,7 @@ set -e
 
 echo "Installing dependencies..."
 sudo apt update
-sudo apt install -y python3-evdev
+sudo apt install -y python3-evdev python3-sdnotify python3-pythonjsonlogger
 
 echo "Installing daemon..."
 sudo cp src/scrolllock_led_daemon.py /usr/local/bin/scrolllock-led-daemon

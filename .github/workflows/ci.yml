@@ -25,7 +25,7 @@ jobs:
         run: |
           pip install -e ".[test]" build
           sudo apt-get update -qq
-          sudo apt-get install -y -qq python3-evdev
+          sudo apt-get install -y -qq python3-evdev python3-sdnotify python3-pythonjsonlogger
 
       - name: Lint
         run: PYTHONPATH=src make lint
