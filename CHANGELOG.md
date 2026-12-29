@@ -1,3 +1,10 @@
+## [1.5.5](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.4...v1.5.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* **package:** include systemd unit directory ([6965288](https://github.com/alan-n7x/scrolllock-led-daemon/commit/6965288aa4d80c350e5efedd9b1b2250cda41a75))
+
 ## [1.5.4](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.3...v1.5.4) (2026-12-28)
 
 
