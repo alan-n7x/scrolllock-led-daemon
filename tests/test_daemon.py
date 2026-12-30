@@ -724,3 +724,143 @@ class TestMain:
         notifier.notify.assert_any_call("WATCHDOG=1")
         mock_notify_systemd.assert_any_call("READY=1")
         mock_notify_systemd.assert_any_call("STOPPING=1")
+
+    @patch("scrolllock_led_daemon.parse_args")
+    @patch("scrolllock_led_daemon.load_config", return_value={})
+    @patch("scrolllock_led_daemon._resolve_key", return_value=_Ecodes.KEY_SCROLLLOCK)
+    @patch("scrolllock_led_daemon._resolve_led")
+    @patch("scrolllock_led_daemon._setup_signal_handlers")
+    @patch("scrolllock_led_daemon._notify_systemd")
+    @patch("scrolllock_led_daemon.sdnotify.SystemdNotifier")
+    @patch("scrolllock_led_daemon.find_keyboard")
+    @patch("scrolllock_led_daemon.run_daemon_loop")
+    @patch("scrolllock_led_daemon.logger.warning")
+    def test_daemon_retries_when_led_not_ready(
+        self,
+        mock_warning,
+        mock_loop,
+        mock_find_keyboard,
+        mock_notifier_cls,
+        mock_notify_systemd,
+        mock_setup_signals,
+        mock_resolve_led,
+        mock_resolve_key,
+        mock_config,
+        mock_parse,
+    ):
+        from scrolllock_led_daemon import _shutdown
+
+        mock_parse.return_value = MagicMock(
+            list=False,
+            doctor=False,
+            device=None,
+            led=None,
+            key="KEY_SCROLLLOCK",
+            set=None,
+            toggle=False,
+            config=None,
+            verbose=False,
+        )
+        led = MagicMock(spec=Path)
+        mock_resolve_led.side_effect = [
+            RuntimeError("No Scroll Lock LED found"),
+            led,
+        ]
+        mock_find_keyboard.return_value = MagicMock()
+        mock_loop.side_effect = lambda keyboard, led, key_code: _shutdown.set()
+
+        with patch.dict(os.environ, {"WATCHDOG_USEC": "0"}), \
+                patch.object(_shutdown, "wait", return_value=False):
+            main()
+
+        _shutdown.clear()
+
+        assert mock_resolve_led.call_count == 2
+        mock_find_keyboard.assert_called_once()
+        mock_loop.assert_called_once_with(
+            mock_find_keyboard.return_value, led, _Ecodes.KEY_SCROLLLOCK
+        )
+        mock_warning.assert_called_once()
+        assert mock_warning.call_args.args[0] == "Device not ready, retrying..."
+        assert mock_warning.call_args.kwargs["extra"]["event"] == "device_retry"
+
+    @patch("scrolllock_led_daemon.parse_args")
+    @patch("scrolllock_led_daemon.load_config", return_value={})
+    @patch("scrolllock_led_daemon._resolve_key", return_value=_Ecodes.KEY_SCROLLLOCK)
+    @patch("scrolllock_led_daemon._resolve_led")
+    @patch("scrolllock_led_daemon._setup_signal_handlers")
+    @patch("scrolllock_led_daemon._notify_systemd")
+    @patch("scrolllock_led_daemon.sdnotify.SystemdNotifier")
+    @patch("scrolllock_led_daemon.find_keyboard")
+    @patch("scrolllock_led_daemon.run_daemon_loop")
+    def test_daemon_retry_stops_on_shutdown(
+        self,
+        mock_loop,
+        mock_find_keyboard,
+        mock_notifier_cls,
+        mock_notify_systemd,
+        mock_setup_signals,
+        mock_resolve_led,
+        mock_resolve_key,
+        mock_config,
+        mock_parse,
+    ):
+        from scrolllock_led_daemon import _shutdown
+
+        mock_parse.return_value = MagicMock(
+            list=False,
+            doctor=False,
+            device=None,
+            led=None,
+            key="KEY_SCROLLLOCK",
+            set=None,
+            toggle=False,
+            config=None,
+            verbose=False,
+        )
+
+        def fail_while_shutting_down(led_value):
+            _shutdown.set()
+            raise RuntimeError("No Scroll Lock LED found")
+
+        mock_resolve_led.side_effect = fail_while_shutting_down
+
+        with patch.dict(os.environ, {"WATCHDOG_USEC": "0"}):
+            main()
+
+        _shutdown.clear()
+
+        mock_resolve_led.assert_called_once()
+        mock_find_keyboard.assert_not_called()
+        mock_loop.assert_not_called()
+
+    @patch("scrolllock_led_daemon.parse_args")
+    @patch("scrolllock_led_daemon.load_config", return_value={})
+    @patch("scrolllock_led_daemon._resolve_key", return_value=_Ecodes.KEY_SCROLLLOCK)
+    @patch("scrolllock_led_daemon.find_scrolllock_led")
+    @patch("scrolllock_led_daemon.write_led")
+    def test_one_shot_fails_when_led_missing(
+        self,
+        mock_write,
+        mock_find_led,
+        mock_resolve_key,
+        mock_config,
+        mock_parse,
+    ):
+        mock_parse.return_value = MagicMock(
+            list=False,
+            doctor=False,
+            device=None,
+            led=None,
+            key="KEY_SCROLLLOCK",
+            set="on",
+            toggle=False,
+            config=None,
+            verbose=False,
+        )
+        mock_find_led.side_effect = RuntimeError("No Scroll Lock LED found")
+
+        with pytest.raises(RuntimeError, match="No Scroll Lock LED found"):
+            main()
+
+        mock_write.assert_not_called()
