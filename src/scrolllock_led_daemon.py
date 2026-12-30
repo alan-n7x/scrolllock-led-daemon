@@ -558,6 +558,23 @@ def find_led_by_name(name: str) -> Path:
     raise RuntimeError(f"No LED found matching: {name}")
 
 
+def _resolve_led(led_value: str | None) -> Path:
+    """Resolve the configured LED value to a brightness file path.
+
+    Args:
+        led_value: Explicit brightness path, LED name suffix, or None.
+
+    Returns:
+        Path to the LED brightness file.
+
+    Raises:
+        RuntimeError: If the LED cannot be found.
+    """
+    if led_value and "/" not in led_value:
+        return find_led_by_name(led_value)
+    return find_scrolllock_led(led_value)
+
+
 def read_led(led: Path) -> bool:
     """Read the current LED state.
 
@@ -722,27 +739,26 @@ def main() -> None:
 
     key_code = _resolve_key(key_name)
 
-    if led_value and "/" not in led_value:
-        led = find_led_by_name(led_value)
-    else:
-        led = find_scrolllock_led(led_value)
+    if args.set or args.toggle:
+        # One-shot modes should fail explicitly if the LED is unavailable.
+        led = _resolve_led(led_value)
 
-    if args.set:
-        write_led(led, args.set == "on")
-        logger.info("LED state set", extra={
-            "event": "led_set",
-            "state": args.set
-        })
-        return
+        if args.set:
+            write_led(led, args.set == "on")
+            logger.info("LED state set", extra={
+                "event": "led_set",
+                "state": args.set
+            })
+            return
 
-    if args.toggle:
-        enabled = not read_led(led)
-        write_led(led, enabled)
-        logger.info("LED state toggled", extra={
-            "event": "led_toggled",
-            "new_state": "on" if enabled else "off"
-        })
-        return
+        if args.toggle:
+            enabled = not read_led(led)
+            write_led(led, enabled)
+            logger.info("LED state toggled", extra={
+                "event": "led_toggled",
+                "new_state": "on" if enabled else "off"
+            })
+            return
 
     _setup_signal_handlers()
 
@@ -781,7 +797,20 @@ def main() -> None:
     try:
         while not _shutdown.is_set():
             try:
+                led = _resolve_led(led_value)
                 keyboard = find_keyboard(device)
+            except (OSError, RuntimeError) as e:
+                if _shutdown.is_set():
+                    break
+                logger.warning("Device not ready, retrying...", extra={
+                    "event": "device_retry",
+                    "error": str(e),
+                    "retry_in_seconds": 2
+                })
+                _shutdown.wait(2)
+                continue
+
+            try:
                 run_daemon_loop(keyboard, led, key_code)
             except (OSError, RuntimeError) as e:
                 if _shutdown.is_set():
@@ -791,7 +820,7 @@ def main() -> None:
                     "error": str(e),
                     "retry_in_seconds": 2
                 })
-                time.sleep(2)
+                _shutdown.wait(2)
     finally:
         if heartbeat is not None:
             heartbeat.stop()
