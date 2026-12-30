@@ -1,3 +1,10 @@
+## [1.5.10](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.9...v1.5.10) (2026-12-30)
+
+
+### Bug Fixes
+
+* retry LED discovery during daemon startup ([#9](https://github.com/alan-n7x/scrolllock-led-daemon/issues/9)) ([0026329](https://github.com/alan-n7x/scrolllock-led-daemon/commit/0026329f38c067bd30f4ac415606424b75b77ed3))
+
 ## [1.5.9](https://github.com/alan-n7x/scrolllock-led-daemon/compare/v1.5.8...v1.5.9) (2026-12-29)
 
 
